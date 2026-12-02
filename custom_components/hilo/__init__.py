@@ -33,7 +33,6 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util, slugify
 from packaging.version import Version
 from pyhilo import API
@@ -75,6 +74,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     STATE_FILE,
 )
+from .coordinator import HiloCoordinator
 from .oauth2 import AuthCodeWithPKCEImplementation
 
 if TYPE_CHECKING:
@@ -246,6 +246,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: HiloConfigEntry) -> bool
 
     entry.runtime_data = hilo
 
+    entity_registry = er.async_get(hass)
+    # Migrate pre-existing device-prefixed meter energy entity IDs before platform
+    # setup so UtilityManager and check_tarif find sensor.hilo_energy_total immediately.
+    total_energy_id = f"sensor.{hilo.entity_object_id(HILO_ENERGY_TOTAL)}"
+    energy_entity_renames = {
+        f"sensor.{hilo.entity_object_id('meter00')}_{HILO_ENERGY_TOTAL}": total_energy_id,
+        **{
+            f"sensor.{hilo.entity_object_id(d.name)}_{HILO_ENERGY_TOTAL}": total_energy_id
+            for d in hilo.devices.all
+            if d.type == "Meter"
+        },
+    }
+    for old_id, new_id in energy_entity_renames.items():
+        old_entry = entity_registry.async_get(old_id)
+        if (
+            old_id == new_id
+            or not old_entry
+            or old_entry.config_entry_id != entry.entry_id
+        ):
+            continue
+        if entity_registry.async_get(new_id):
+            LOG.info(
+                "Skipping migration %s -> %s, target entity ID already registered",
+                old_id,
+                new_id,
+            )
+
+            continue
+        entity_registry.async_update_entity(old_id, new_entity_id=new_id)
+        LOG.info("Migrated entity ID %s -> %s", old_id, new_id)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Note (ic-dev21): This is a bit of a hack to rename some entities that were created with non-standard names in early versions
@@ -253,7 +284,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: HiloConfigEntry) -> bool
     # If we let the HA default behaviour, all gateway entities (such as challenge sensor) will be prefixed with "hilo_gateway_",
     # This code will check for the old entity IDs and rename them to the new format if they exist.
 
-    entity_registry = er.async_get(hass)
     gateway_entity_renames = {
         "sensor.hilo_gateway_defi_hilo": "sensor.defi_hilo",
         "sensor.hilo_gateway_notifications_hilo": "sensor.notifications_hilo",
@@ -268,11 +298,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HiloConfigEntry) -> bool
         "sensor.hilo_gateway_hilo_cost_total": "sensor.hilo_cost_total",
         "sensor.hilo_gateway": "sensor.hilo_gateway",
     }
-    # Note (ic-dev21): this new renaming by HA also breaks sensor.hilo_energy_total, which is used in check_tarif
-    energy_entity_renames = {
-        "sensor.meter00_hilo_energy_total": "sensor.hilo_energy_total"
-    }
-    for old_id, new_id in {**gateway_entity_renames, **energy_entity_renames}.items():
+    for old_id, new_id in gateway_entity_renames.items():
         old_entry = entity_registry.async_get(old_id)
         if (
             old_id == new_id
@@ -471,11 +497,11 @@ class Hilo:
             CONF_GENERATE_ENERGY_METERS, DEFAULT_GENERATE_ENERGY_METERS
         )
         self.cost_sensors: dict = {}
-        # These get filled in by the sensor platform:
+        # This gets filled in by the sensor platform:
         self.challenge_sensor: HiloChallengeSensor | None = None
         self.energy_meter_keys: list[str] = []
         # This will get filled in by async_init:
-        self.coordinator: DataUpdateCoordinator | None = None
+        self.coordinator: HiloCoordinator | None = None
         self.unknown_tracker_device: HiloDevice | None = None
         self._events: dict = {}
         if self.track_unknown_sources:
@@ -969,12 +995,8 @@ class Hilo:
                 EVENT_HOMEASSISTANT_STOP, signalr_disconnect_listener
             )
         )
-        self.coordinator = DataUpdateCoordinator(
-            self._hass,
-            LOG,
-            name="hilo",
-            update_interval=timedelta(seconds=scan_interval),
-            update_method=self.async_update,
+        self.coordinator = HiloCoordinator(
+            self._hass, self.entry, self, timedelta(seconds=scan_interval)
         )
 
     async def start_signalr_loop(self, hub, id) -> None:

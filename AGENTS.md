@@ -35,7 +35,9 @@ Follow official Home Assistant testing guides:
 - Use `.ambr` snapshots instead of repetitive, exhaustive manual assertions in Python code.
 - Isolate target platforms using the test helper in `tests/__init__.py`:
   ```python
-  await setup_with_selected_platforms(hass, mock_config_entry, [Platform.SWITCH], mock_api)
+  await setup_with_selected_platforms(
+      hass, mock_config_entry, [Platform.SWITCH], mock_api
+  )
   await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
   ```
 - Test service actions (`SERVICE_TURN_ON`, `SERVICE_TURN_OFF`) through `await hass.services.async_call(DOMAIN, SERVICE, {...}, blocking=True)` and snapshot the resulting states.

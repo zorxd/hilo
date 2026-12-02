@@ -61,19 +61,20 @@ class HiloEntity(CoordinatorEntity):
             pass
         with contextlib.suppress(AttributeError):
             self._attr_device_info["sw_version"] = device.sw_version
-        if not name:
-            name = device.name
-        self._attr_name = f"{hilo.name_prefix}{name}"
-        # Since Home Assistant 2026.8, generated entity_ids are prefixed with
-        # the device name unless the entity name already starts with it, which
-        # repeats the account label and the gateway name. Suggesting the
-        # entity_id keeps it derived from the entity name alone.
-        platform = next(
-            platform
-            for entity_class, platform in ENTITY_PLATFORMS
-            if isinstance(self, entity_class)
-        )
-        self.entity_id = f"{platform}.{slugify(self._attr_name)}"
+        # _attr_name would take precedence over a translation_key name, which
+        # Home Assistant already prefixes with the (account-prefixed) device name.
+        if not self.has_entity_name:
+            self._attr_name = f"{hilo.name_prefix}{name or device.name}"
+            # Since Home Assistant 2026.8, generated entity_ids are prefixed with
+            # the device name unless the entity name already starts with it, which
+            # repeats the account label and the gateway name. Suggesting the
+            # entity_id keeps it derived from the entity name alone.
+            platform = next(
+                platform
+                for entity_class, platform in ENTITY_PLATFORMS
+                if isinstance(self, entity_class)
+            )
+            self.entity_id = f"{platform}.{slugify(self._attr_name)}"
         self._device = device
         self._hilo = hilo
         self._device._entity = self
