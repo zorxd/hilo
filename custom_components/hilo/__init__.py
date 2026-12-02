@@ -47,7 +47,7 @@ from pyhilo.util import from_utc_timestamp, time_diff
 from pysignalr.exceptions import ServerError as SignalRServerError
 
 from .api import HiloAuth
-from .config_flow import STEP_OPTION_SCHEMA, HiloFlowHandler, account_email
+from .config_flow import STEP_OPTION_SCHEMA, HiloFlowHandler
 from .const import (
     ACCOUNT_FILES,
     CONF_ACCOUNT_LABEL,
@@ -76,6 +76,7 @@ from .const import (
 )
 from .coordinator import HiloCoordinator
 from .oauth2 import AuthCodeWithPKCEImplementation
+from .util import location_hilo_id_from_token
 
 if TYPE_CHECKING:
     from .sensor import HiloChallengeSensor
@@ -437,20 +438,21 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
             minor_version=1,
         )
 
-    if config_entry.minor_version < 2:
+    if config_entry.minor_version < 3:
         # Entries without a token (migrated from version 1) keep the legacy
-        # unique_id until reauth reveals which account they belong to.
+        # unique_id until reauth reveals which account they belong to. Entries
+        # keyed on an email by earlier builds move to the immutable location ID.
         unique_id = config_entry.unique_id
         if token := config_entry.data.get("token"):
-            unique_id = account_email(token["access_token"])
+            unique_id = location_hilo_id_from_token(token["access_token"])
         await hass.async_add_executor_job(
             _move_legacy_account_files, hass, config_entry.entry_id
         )
         hass.config_entries.async_update_entry(
             config_entry,
             unique_id=unique_id,
-            data={**config_entry.data, CONF_ACCOUNT_LABEL: ""},
-            minor_version=2,
+            data={CONF_ACCOUNT_LABEL: "", **config_entry.data},
+            minor_version=3,
         )
 
     LOG.debug(
@@ -458,7 +460,6 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         config_entry.version,
         config_entry.minor_version,
     )
-
     return True
 
 

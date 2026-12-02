@@ -25,7 +25,7 @@ from custom_components.hilo.const import (
 )
 from custom_components.hilo.sensor import HiloCostTotalSensor, async_setup_entry
 
-from . import ACCOUNT_EMAIL, oauth_token
+from . import TEST_EMAIL, TEST_LOCATION_HILO_ID, make_token
 
 
 class DummyCostSensor:
@@ -231,17 +231,18 @@ async def test_sensor_rates_flex_d_initialization(
     """Test that flex d sensors initialize with correct seasonal rates right away."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        title=TEST_EMAIL,
         data={
             "auth_implementation": DOMAIN,
-            "token": oauth_token(ACCOUNT_EMAIL),
+            "token": make_token(),
             CONF_ACCOUNT_LABEL: "",
         },
         options={
             CONF_GENERATE_ENERGY_METERS: True,
         },
-        unique_id=ACCOUNT_EMAIL,
+        unique_id=TEST_LOCATION_HILO_ID,
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
 
     expected_low = (

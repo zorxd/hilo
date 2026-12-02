@@ -27,13 +27,19 @@ from syrupy.assertion import SnapshotAssertion
 
 from custom_components.hilo import SIGNAL_UPDATE_ENTITY
 from custom_components.hilo.const import (
+    CONF_ACCOUNT_LABEL,
     CONF_GENERATE_ENERGY_METERS,
     DOMAIN,
     HILO_ENERGY_TOTAL,
     MAX_SUB_INTERVAL,
 )
 
-from . import setup_with_selected_platforms
+from . import (
+    TEST_EMAIL,
+    TEST_LOCATION_HILO_ID,
+    make_token,
+    setup_with_selected_platforms,
+)
 
 SMART_PLUG_ENERGY_ENTITY_ID = "sensor.smart_plug_hilo_energy"
 SMART_PLUG_DEVICE_ID = 111004
@@ -80,10 +86,16 @@ def mock_config_entry() -> MockConfigEntry:
     """Return a config entry with energy meter generation enabled."""
     return MockConfigEntry(
         domain=DOMAIN,
-        data={"auth_implementation": "hilo", "token": "123"},
+        title=TEST_EMAIL,
+        data={
+            "auth_implementation": DOMAIN,
+            "token": make_token(),
+            CONF_ACCOUNT_LABEL: "",
+        },
         options={CONF_GENERATE_ENERGY_METERS: True},
-        unique_id="hilo",
+        unique_id=TEST_LOCATION_HILO_ID,
         version=2,
+        minor_version=3,
     )
 
 
@@ -255,7 +267,10 @@ async def test_energy_sensor_left_riemann_accumulation(
 
     def push_power(watts: float) -> None:
         device.update(Power={"value": watts})
-        async_dispatcher_send(hass, SIGNAL_UPDATE_ENTITY.format(device.hilo_id))
+        async_dispatcher_send(
+            hass,
+            SIGNAL_UPDATE_ENTITY.format(mock_config_entry.entry_id, device.hilo_id),
+        )
 
     # Initialize baseline at 0 W, then step to 3600 W after 1h -> 0.00 kWh.
     push_power(0)
@@ -319,7 +334,9 @@ async def test_energy_sensor_max_sub_interval_timer(
     assert device is not None
     # 3600 W for 120s (MAX_SUB_INTERVAL) = 0.12 kWh.
     device.update(Power={"value": 3600})
-    async_dispatcher_send(hass, SIGNAL_UPDATE_ENTITY.format(device.hilo_id))
+    async_dispatcher_send(
+        hass, SIGNAL_UPDATE_ENTITY.format(mock_config_entry.entry_id, device.hilo_id)
+    )
     await hass.async_block_till_done()
 
     freezer.tick(timedelta(seconds=MAX_SUB_INTERVAL))

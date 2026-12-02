@@ -23,7 +23,7 @@ from syrupy.types import SerializableData
 
 from custom_components.hilo.const import CONF_ACCOUNT_LABEL, DOMAIN
 
-from . import ACCOUNT_EMAIL, oauth_token
+from . import TEST_EMAIL, TEST_LOCATION_HILO_ID, make_token
 
 
 class CrossVersionSnapshotSerializer(HomeAssistantSnapshotSerializer):
@@ -91,15 +91,15 @@ def mock_config_entry() -> MockConfigEntry:
     """Return the default mocked config entry."""
     return MockConfigEntry(
         domain=DOMAIN,
-        title=ACCOUNT_EMAIL,
+        title=TEST_EMAIL,
         data={
             "auth_implementation": DOMAIN,
-            "token": oauth_token(ACCOUNT_EMAIL),
+            "token": make_token(),
             CONF_ACCOUNT_LABEL: "",
         },
-        unique_id=ACCOUNT_EMAIL,
+        unique_id=TEST_LOCATION_HILO_ID,
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
 
 

@@ -25,25 +25,33 @@ from custom_components.hilo.const import (
     DOMAIN,
 )
 
-from . import ACCOUNT_EMAIL, oauth_token, setup_with_selected_platforms
+from . import (
+    OTHER_LOCATION_HILO_ID,
+    TEST_EMAIL,
+    TEST_LOCATION_HILO_ID,
+    make_token,
+    setup_with_selected_platforms,
+)
 
 SECOND_EMAIL = "second.account@example.com"
 
 
-def account_entry(email: str, label: str, options: dict[str, bool]) -> MockConfigEntry:
+def account_entry(
+    email: str, location_hilo_id: str, label: str, options: dict[str, bool]
+) -> MockConfigEntry:
     """Return a config entry for a Hilo account."""
     return MockConfigEntry(
         domain=DOMAIN,
         title=email,
         data={
             "auth_implementation": DOMAIN,
-            "token": oauth_token(email),
+            "token": make_token(location_hilo_id, email),
             CONF_ACCOUNT_LABEL: label,
         },
         options=options,
-        unique_id=email,
+        unique_id=location_hilo_id,
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
 
 
@@ -55,8 +63,10 @@ async def setup_two_accounts(
     options: dict[str, bool],
 ) -> MockConfigEntry:
     """Set up two accounts whose devices share names, return the second one."""
-    first = account_entry(ACCOUNT_EMAIL, "", options)
-    second = account_entry(SECOND_EMAIL, "second.account", options)
+    first = account_entry(TEST_EMAIL, TEST_LOCATION_HILO_ID, "", options)
+    second = account_entry(
+        SECOND_EMAIL, OTHER_LOCATION_HILO_ID, "second.account", options
+    )
     await setup_with_selected_platforms(hass, first, platforms, mock_api)
     await setup_with_selected_platforms(hass, second, platforms, second_account_api)
     return second
@@ -229,7 +239,9 @@ async def test_legacy_gateway_lookup_ignores_other_accounts(
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """Test another account's gateway is never mistaken for a legacy DSN."""
-    other_entry = account_entry(SECOND_EMAIL, "second.account", {})
+    other_entry = account_entry(
+        SECOND_EMAIL, OTHER_LOCATION_HILO_ID, "second.account", {}
+    )
     other_entry.add_to_hass(hass)
     mock_config_entry.add_to_hass(hass)
     device_registry.async_get_or_create(

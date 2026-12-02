@@ -8,13 +8,30 @@ import jwt
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-ACCOUNT_EMAIL = "first.account@example.com"
+from custom_components.hilo.util import LOCATION_HILO_ID_CLAIM
+
+TEST_EMAIL = "user@example.com"
+TEST_LOCATION_HILO_ID = "urn:hilo:test:location-1"
+OTHER_LOCATION_HILO_ID = "urn:hilo:test:location-2"
 
 
-def oauth_token(email: str) -> dict[str, str | int]:
-    """Return an OAuth token whose access token identifies the given account."""
+def make_access_token(
+    location_hilo_id: str = TEST_LOCATION_HILO_ID, email: str = TEST_EMAIL
+) -> str:
+    """Return an access token carrying the claims the integration reads."""
+    return jwt.encode(
+        {"email": email, LOCATION_HILO_ID_CLAIM: [location_hilo_id]},
+        "test-secret-with-at-least-32-bytes!!",
+        algorithm="HS256",
+    )
+
+
+def make_token(
+    location_hilo_id: str = TEST_LOCATION_HILO_ID, email: str = TEST_EMAIL
+) -> dict[str, str | int]:
+    """Return OAuth token data as stored in a Hilo config entry."""
     return {
-        "access_token": jwt.encode({"email": email}, "secret", algorithm="HS256"),
+        "access_token": make_access_token(location_hilo_id, email),
         "refresh_token": "mock-refresh-token",
         "token_type": "Bearer",
         "expires_in": 3600,

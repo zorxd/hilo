@@ -15,7 +15,6 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.config_entry_oauth2_flow import AbstractOAuth2FlowHandler
 from homeassistant.util import slugify
-import jwt
 import voluptuous as vol
 
 from .const import (
@@ -39,6 +38,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .oauth2 import AuthCodeWithPKCEImplementation
+from .util import email_from_token, location_hilo_id_from_token
 
 STEP_OPTION_SCHEMA = vol.Schema(
     {
@@ -76,18 +76,12 @@ STEP_OPTION_SCHEMA = vol.Schema(
 )
 
 
-def account_email(access_token: str) -> str:
-    """Return the email identifying the Hilo account that owns the token."""
-    claims = jwt.decode(access_token, options={"verify_signature": False})
-    return str(claims["email"]).lower()
-
-
 class HiloFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
     """Handle a Hilo config flow."""
 
     DOMAIN = DOMAIN
     VERSION = 2
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     _email: str
     _oauth_data: dict
@@ -134,8 +128,9 @@ class HiloFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
 
     async def async_oauth_create_entry(self, data: dict) -> FlowResult:
         """Create an oauth config entry or update existing entry for reauth."""
-        email = account_email(data["token"]["access_token"])
-        await self.async_set_unique_id(email)
+        access_token = data["token"]["access_token"]
+        email = email_from_token(access_token)
+        await self.async_set_unique_id(location_hilo_id_from_token(access_token))
 
         if self.source == SOURCE_REAUTH:
             reauth_entry = self._get_reauth_entry()
@@ -146,7 +141,7 @@ class HiloFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
             else:
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
             return self.async_update_reload_and_abort(
-                reauth_entry, unique_id=email, data_updates=data
+                reauth_entry, unique_id=self.unique_id, data_updates=data
             )
 
         self._abort_if_unique_id_configured()

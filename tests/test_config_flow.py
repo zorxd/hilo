@@ -15,10 +15,17 @@ from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.hilo.const import CONF_ACCOUNT_LABEL, DOMAIN
 
-from . import ACCOUNT_EMAIL, oauth_token
+from . import TEST_EMAIL, TEST_LOCATION_HILO_ID, make_token
 
 REDIRECT_URI = "https://example.com/auth/external/callback"
 SECOND_EMAIL = "second.account@example.com"
+
+
+def location_id(email: str) -> str:
+    """Return the location Hilo ID of the test account with this email."""
+    if email == TEST_EMAIL:
+        return TEST_LOCATION_HILO_ID
+    return f"urn:hilo:test:{email}"
 
 
 @pytest.fixture(autouse=True)
@@ -34,12 +41,12 @@ def account_entry(email: str, label: str) -> MockConfigEntry:
         title=email,
         data={
             "auth_implementation": DOMAIN,
-            "token": oauth_token(email),
+            "token": make_token(location_id(email), email),
             CONF_ACCOUNT_LABEL: label,
         },
-        unique_id=email,
+        unique_id=location_id(email),
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
 
 
@@ -57,7 +64,7 @@ async def complete_oauth(
     client = await hass_client_no_auth()
     response = await client.get(f"/auth/external/callback?code=abcd&state={state}")
     assert response.status == 200
-    aioclient_mock.post(AUTH_TOKEN, json=oauth_token(email))
+    aioclient_mock.post(AUTH_TOKEN, json=make_token(location_id(email), email))
     return await hass.config_entries.flow.async_configure(flow_id)
 
 
@@ -102,7 +109,7 @@ async def test_user_flow_creates_unprefixed_account(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == SECOND_EMAIL
-    assert result["result"].unique_id == SECOND_EMAIL
+    assert result["result"].unique_id == location_id(SECOND_EMAIL)
     assert result["data"][CONF_ACCOUNT_LABEL] == ""
 
 
@@ -114,7 +121,7 @@ async def test_additional_account_is_named(
 ) -> None:
     """Test the name given to an additional account becomes its label."""
     result = await start_user_flow(
-        hass, hass_client_no_auth, aioclient_mock, [(ACCOUNT_EMAIL, "")]
+        hass, hass_client_no_auth, aioclient_mock, [(TEST_EMAIL, "")]
     )
 
     result = await hass.config_entries.flow.async_configure(
@@ -122,7 +129,7 @@ async def test_additional_account_is_named(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["result"].unique_id == SECOND_EMAIL
+    assert result["result"].unique_id == location_id(SECOND_EMAIL)
     assert result["data"][CONF_ACCOUNT_LABEL] == "Chalet"
 
 
@@ -130,9 +137,9 @@ async def test_additional_account_is_named(
 @pytest.mark.parametrize(
     ("existing_accounts", "suggested_label"),
     [
-        pytest.param([(ACCOUNT_EMAIL, "")], "second.account", id="email_start"),
+        pytest.param([(TEST_EMAIL, "")], "second.account", id="email_start"),
         pytest.param(
-            [(ACCOUNT_EMAIL, ""), ("second.account@other.com", "second.account")],
+            [(TEST_EMAIL, ""), ("second.account@other.com", "second.account")],
             "second.account 2",
             id="email_start_taken",
         ),
@@ -174,7 +181,7 @@ async def test_additional_account_name_rejected(
         hass,
         hass_client_no_auth,
         aioclient_mock,
-        [(ACCOUNT_EMAIL, ""), ("other.account@example.com", "Chalet")],
+        [(TEST_EMAIL, ""), ("other.account@example.com", "Chalet")],
     )
 
     result = await hass.config_entries.flow.async_configure(
@@ -199,7 +206,7 @@ async def test_user_flow_aborts_for_configured_account(
     )
 
     result = await complete_oauth(
-        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], ACCOUNT_EMAIL
+        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], TEST_EMAIL
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -246,7 +253,7 @@ async def test_reauth_aborts_for_other_account(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_account"
-    assert mock_config_entry.unique_id == ACCOUNT_EMAIL
+    assert mock_config_entry.unique_id == TEST_LOCATION_HILO_ID
 
 
 @pytest.mark.usefixtures("current_request_with_host", "mock_setup_entry")
@@ -261,18 +268,18 @@ async def test_reauth_claims_account_for_entry_without_token(
         data={"auth_implementation": DOMAIN, CONF_ACCOUNT_LABEL: ""},
         unique_id=DOMAIN,
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
 
     result = await complete_oauth(
-        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], ACCOUNT_EMAIL
+        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], TEST_EMAIL
     )
 
     assert result["reason"] == "reauth_successful"
-    assert entry.unique_id == ACCOUNT_EMAIL
+    assert entry.unique_id == location_id(TEST_EMAIL)
 
 
 @pytest.mark.usefixtures("current_request_with_host", "mock_setup_entry")
@@ -289,14 +296,14 @@ async def test_reauth_without_token_aborts_for_configured_account(
         data={"auth_implementation": DOMAIN, CONF_ACCOUNT_LABEL: ""},
         unique_id=DOMAIN,
         version=2,
-        minor_version=2,
+        minor_version=3,
     )
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
 
     result = await complete_oauth(
-        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], ACCOUNT_EMAIL
+        hass, hass_client_no_auth, aioclient_mock, result["flow_id"], TEST_EMAIL
     )
 
     assert result["reason"] == "already_configured"
